@@ -9,6 +9,9 @@ jobs:
   analyze-and-test:
     name: Analyze & Unit Tests
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tapo_cam_viewer
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -32,6 +35,9 @@ jobs:
     name: Build Windows PC (.zip)
     needs: analyze-and-test
     runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: tapo_cam_viewer
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -65,12 +71,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TapoCamViewer-Windows-x64
-          path: TapoCamViewer-Windows-x64.zip
+          path: tapo_cam_viewer/TapoCamViewer-Windows-x64.zip
 
   build-android-tv:
     name: Build Android TV (.apk)
     needs: analyze-and-test
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tapo_cam_viewer
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -109,4 +118,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TapoCamViewer-AndroidTV-APK
-          path: TapoCamViewer-AndroidTV.apk
+          path: tapo_cam_viewer/TapoCamViewer-AndroidTV.apk
