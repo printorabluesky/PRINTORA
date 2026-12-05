@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Dark CCTV slate background -->
+    <path
+        android:fillColor="#0B1018"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Subtle top accent bar -->
+    <path
+        android:fillColor="#00D4FF"
+        android:pathData="M0,0h320v6h-320z" />
+    <!-- Camera lens circle outer -->
+    <path
+        android:fillColor="#131B26"
+        android:strokeColor="#00D4FF"
+        android:strokeWidth="4"
+        android:pathData="M160,90m-44,0a44,44 0,1 1,88 0a44,44 0,1 1,-88 0" />
+    <!-- Camera lens inner -->
+    <path
+        android:fillColor="#00D4FF"
+        android:pathData="M160,90m-16,0a16,16 0,1 1,32 0a16,16 0,1 1,-32 0" />
+    <!-- Live indicator dot -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M214,54m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+</vector>
