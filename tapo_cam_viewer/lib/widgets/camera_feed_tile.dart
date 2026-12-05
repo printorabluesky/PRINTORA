@@ -43,11 +43,16 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
 
   final List<StreamSubscription<dynamic>> _subs = [];
   Timer? _reconnectTimer;
+  Timer? _watchdogTimer;
 
   _FeedState _state = _FeedState.connecting;
   String? _errorMessage;
   bool _muted = true;
   bool _disposed = false;
+  DateTime _lastProgressAt = DateTime.now();
+  Duration _lastPosition = Duration.zero;
+  bool _hasSeenPositionProgress = false;
+  int _retryAttempt = 0;
 
   @override
   void initState() {
@@ -55,7 +60,7 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
     _muted = widget.camera.muted;
     _player = Player(
       configuration: const PlayerConfiguration(
-        bufferSize: 4 * 1024 * 1024,
+        bufferSize: 8 * 1024 * 1024,
         logLevel: MPVLogLevel.error,
       ),
     );
@@ -70,37 +75,90 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
       _player.stream.width.listen((width) {
         if (width != null && width > 0 && mounted) {
           _reconnectTimer?.cancel();
-          setState(() {
-            _state = _FeedState.live;
-            _errorMessage = null;
-          });
+          _retryAttempt = 0;
+          _lastProgressAt = DateTime.now();
+          if (_state != _FeedState.live) {
+            setState(() {
+              _state = _FeedState.live;
+              _errorMessage = null;
+            });
+          }
         }
       }),
     );
 
     _subs.add(
-      _player.stream.playing.listen((isPlaying) {
-        if (isPlaying && mounted && _state == _FeedState.connecting) {
-          setState(() {
-            _state = _FeedState.live;
-            _errorMessage = null;
-          });
+      _player.stream.position.listen((pos) {
+        if (pos != _lastPosition) {
+          if (_lastPosition > Duration.zero) {
+            _hasSeenPositionProgress = true;
+          }
+          _lastPosition = pos;
+          _lastProgressAt = DateTime.now();
         }
       }),
     );
 
+    // Only treat stream completion (EOF / genuine drop) as a disconnect.
     _subs.add(
-      _player.stream.error.listen((error) {
-        if (!mounted || error.trim().isEmpty) return;
+      _player.stream.completed.listen((completed) {
+        if (!completed || !mounted || _disposed) return;
         setState(() {
           _state = _FeedState.error;
-          _errorMessage = error;
+          _errorMessage = 'Connection dropped. Reconnecting...';
         });
         _scheduleReconnect();
       }),
     );
 
+    // Ignore harmless FFmpeg/mpv packet warnings while the live video is playing.
+    _subs.add(
+      _player.stream.error.listen((error) {
+        if (!mounted || _disposed || error.trim().isEmpty) return;
+        final lower = error.toLowerCase();
+        final isFatalOpenError = lower.contains('failed to open') ||
+            lower.contains('connection refused') ||
+            lower.contains('401 unauthorized') ||
+            lower.contains('404 not found') ||
+            lower.contains('no route to host') ||
+            lower.contains('timed out');
+
+        if (_state == _FeedState.live && !isFatalOpenError) {
+          return;
+        }
+        if (isFatalOpenError) {
+          setState(() {
+            _state = _FeedState.error;
+            _errorMessage = error;
+          });
+          _scheduleReconnect();
+        }
+      }),
+    );
+
+    _startWatchdog();
     _openStream();
+  }
+
+  void _startWatchdog() {
+    _watchdogTimer?.cancel();
+    _watchdogTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (_disposed || !mounted) return;
+      final stalledFor = DateTime.now().difference(_lastProgressAt);
+      // Reconnect only if genuinely frozen with zero progress for 30+ seconds.
+      if (_state == _FeedState.live &&
+          _hasSeenPositionProgress &&
+          stalledFor > const Duration(seconds: 30)) {
+        _openStream();
+      } else if (_state == _FeedState.connecting &&
+          stalledFor > const Duration(seconds: 20)) {
+        setState(() {
+          _state = _FeedState.error;
+          _errorMessage = 'Camera did not respond. Check Wi-Fi or credentials.';
+        });
+        _scheduleReconnect();
+      }
+    });
   }
 
   @override
@@ -116,6 +174,7 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
     }
 
     if (urlChanged) {
+      _retryAttempt = 0;
       _openStream();
     }
   }
@@ -123,6 +182,10 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
   Future<void> _openStream() async {
     if (_disposed) return;
     _reconnectTimer?.cancel();
+    _lastProgressAt = DateTime.now();
+    _lastPosition = Duration.zero;
+    _hasSeenPositionProgress = false;
+
     if (mounted) {
       setState(() {
         _state = _FeedState.connecting;
@@ -133,14 +196,12 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
     try {
       final platform = _player.platform;
       if (platform is NativePlayer) {
-        await _trySetProperty(
-          platform,
-          'demuxer-lavf-o',
-          'rtsp_transport=tcp,stimeout=5000000',
-        );
+        await _trySetProperty(platform, 'demuxer-lavf-o', 'rtsp_transport=tcp');
         await _trySetProperty(platform, 'hwdec', 'auto-safe');
-        await _trySetProperty(platform, 'profile', 'low-latency');
-        await _trySetProperty(platform, 'untimed', 'yes');
+        await _trySetProperty(platform, 'network-timeout', '15');
+        await _trySetProperty(platform, 'cache', 'yes');
+        await _trySetProperty(platform, 'cache-secs', '1');
+        await _trySetProperty(platform, 'demuxer-readahead-secs', '0.5');
       }
 
       await _player.setVolume(_muted ? 0.0 : 100.0);
@@ -171,8 +232,10 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
   }
 
   void _scheduleReconnect() {
-    _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(const Duration(seconds: 5), () {
+    if (_reconnectTimer?.isActive ?? false) return;
+    _retryAttempt = (_retryAttempt + 1).clamp(1, 5);
+    final delaySeconds = 4 + (_retryAttempt * 2);
+    _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
       if (!_disposed && mounted) {
         _openStream();
       }
@@ -190,6 +253,7 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
   void dispose() {
     _disposed = true;
     _reconnectTimer?.cancel();
+    _watchdogTimer?.cancel();
     for (final sub in _subs) {
       sub.cancel();
     }
@@ -233,7 +297,10 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
                     _errorMessage ??
                     'Check camera power, Wi-Fi, and Tapo Camera Account.',
                 action: ElevatedButton.icon(
-                  onPressed: _openStream,
+                  onPressed: () {
+                    _retryAttempt = 0;
+                    _openStream();
+                  },
                   icon: const Icon(Icons.refresh, size: 18),
                   label: const Text('Retry Now'),
                 ),
@@ -425,7 +492,10 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
             IconButton(
               tooltip: 'Reconnect Stream',
               visualDensity: VisualDensity.compact,
-              onPressed: _openStream,
+              onPressed: () {
+                _retryAttempt = 0;
+                _openStream();
+              },
               icon: const Icon(
                 Icons.refresh_rounded,
                 size: 18,
