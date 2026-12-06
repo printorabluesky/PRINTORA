@@ -31,6 +31,14 @@ class _CameraFormDialogState extends State<CameraFormDialog> {
   late final TextEditingController _rtspPortController;
   late final TextEditingController _onvifPortController;
 
+  final _nameFocus = FocusNode();
+  final _ipFocus = FocusNode();
+  final _userFocus = FocusNode();
+  final _passFocus = FocusNode();
+  final _rtspFocus = FocusNode();
+  final _onvifFocus = FocusNode();
+  final _saveFocus = FocusNode();
+
   late CameraModel _model;
   bool _obscurePassword = true;
   bool _testing = false;
@@ -69,6 +77,13 @@ class _CameraFormDialogState extends State<CameraFormDialog> {
     _passController.dispose();
     _rtspPortController.dispose();
     _onvifPortController.dispose();
+    _nameFocus.dispose();
+    _ipFocus.dispose();
+    _userFocus.dispose();
+    _passFocus.dispose();
+    _rtspFocus.dispose();
+    _onvifFocus.dispose();
+    _saveFocus.dispose();
     super.dispose();
   }
 
@@ -122,14 +137,160 @@ class _CameraFormDialogState extends State<CameraFormDialog> {
     Navigator.of(context).pop(_buildDraftConfig());
   }
 
+  InputDecoration _fieldDecoration({
+    required String label,
+    String? hint,
+    IconData? icon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      prefixIcon: icon != null ? Icon(icon, size: 18) : null,
+      suffixIcon: suffixIcon,
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: Color(0xFF00D4FF), width: 2.2),
+      ),
+    );
+  }
+
+  Widget _buildNameField() {
+    return TextFormField(
+      controller: _nameController,
+      focusNode: _nameFocus,
+      textInputAction: TextInputAction.next,
+      onFieldSubmitted: (_) => _ipFocus.requestFocus(),
+      decoration: _fieldDecoration(
+        label: 'Camera Name',
+        hint: 'Living Room C210',
+        icon: Icons.videocam_rounded,
+      ),
+      validator: (v) =>
+          (v == null || v.trim().isEmpty) ? 'Enter a name' : null,
+    );
+  }
+
+  Widget _buildIpField() {
+    return TextFormField(
+      controller: _ipController,
+      focusNode: _ipFocus,
+      textInputAction: TextInputAction.next,
+      onFieldSubmitted: (_) => _userFocus.requestFocus(),
+      decoration: _fieldDecoration(
+        label: 'Local IP Address',
+        hint: '192.168.1.157',
+        icon: Icons.lan_rounded,
+      ),
+      keyboardType: TextInputType.url,
+      validator: (v) =>
+          (v == null || v.trim().isEmpty) ? 'Enter IP address' : null,
+    );
+  }
+
+  Widget _buildUserField() {
+    return TextFormField(
+      controller: _userController,
+      focusNode: _userFocus,
+      textInputAction: TextInputAction.next,
+      onFieldSubmitted: (_) => _passFocus.requestFocus(),
+      decoration: _fieldDecoration(
+        label: 'Camera Account User',
+        icon: Icons.person_rounded,
+      ),
+      validator: (v) =>
+          (v == null || v.trim().isEmpty) ? 'Enter username' : null,
+    );
+  }
+
+  Widget _buildPassField() {
+    return TextFormField(
+      controller: _passController,
+      focusNode: _passFocus,
+      obscureText: _obscurePassword,
+      textInputAction: TextInputAction.done,
+      onFieldSubmitted: (_) => _saveFocus.requestFocus(),
+      decoration: _fieldDecoration(
+        label: 'Camera Account Password',
+        icon: Icons.lock_rounded,
+        suffixIcon: ExcludeFocus(
+          child: IconButton(
+            onPressed: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
+            icon: Icon(
+              _obscurePassword
+                  ? Icons.visibility_rounded
+                  : Icons.visibility_off_rounded,
+              size: 18,
+            ),
+          ),
+        ),
+      ),
+      validator: (v) =>
+          (v == null || v.isEmpty) ? 'Enter password' : null,
+    );
+  }
+
+  Widget _buildPortsRow() {
+    return Row(
+      children: [
+        Expanded(
+          child: TextFormField(
+            controller: _rtspPortController,
+            focusNode: _rtspFocus,
+            textInputAction: TextInputAction.next,
+            onFieldSubmitted: (_) => _onvifFocus.requestFocus(),
+            decoration: _fieldDecoration(label: 'RTSP Port', hint: '554'),
+            keyboardType: TextInputType.number,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: TextFormField(
+            controller: _onvifPortController,
+            focusNode: _onvifFocus,
+            textInputAction: TextInputAction.done,
+            onFieldSubmitted: (_) => _saveFocus.requestFocus(),
+            decoration: _fieldDecoration(label: 'ONVIF Port', hint: '2020'),
+            keyboardType: TextInputType.number,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existingCamera != null;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final useTwoColumns = screenWidth >= 600;
+
     return AlertDialog(
       backgroundColor: const Color(0xFF131B26),
-      title: Text(isEdit ? 'Edit Tapo Camera' : 'Add Tapo Camera'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+      titlePadding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+      contentPadding: const EdgeInsets.fromLTRB(20, 6, 20, 10),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      title: Row(
+        children: [
+          Text(
+            isEdit ? 'Edit Tapo Camera' : 'Add Tapo Camera',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'Use Tapo App -> Advanced -> Camera Account',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: Colors.white54),
+            ),
+          ),
+        ],
+      ),
       content: SizedBox(
-        width: 460,
+        width: useTwoColumns ? 640 : 420,
         child: Form(
           key: _formKey,
           child: SingleChildScrollView(
@@ -137,21 +298,6 @@ class _CameraFormDialogState extends State<CameraFormDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF00D4FF).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: const Color(0xFF00D4FF).withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: const Text(
-                    'Tapo Setup: In Tapo App -> Camera Settings -> Advanced Settings -> Camera Account, create a local username & password.',
-                    style: TextStyle(fontSize: 12, color: Colors.white70),
-                  ),
-                ),
-                const SizedBox(height: 14),
                 SegmentedButton<CameraModel>(
                   segments: const [
                     ButtonSegment(
@@ -179,91 +325,40 @@ class _CameraFormDialogState extends State<CameraFormDialog> {
                     });
                   },
                 ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Camera Name',
-                    hintText: 'e.g. Living Room C210',
-                    prefixIcon: Icon(Icons.videocam_rounded),
+                const SizedBox(height: 10),
+                if (useTwoColumns) ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: _buildNameField()),
+                      const SizedBox(width: 10),
+                      Expanded(child: _buildIpField()),
+                    ],
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Enter a name' : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _ipController,
-                  decoration: const InputDecoration(
-                    labelText: 'Local IP Address',
-                    hintText: 'e.g. 192.168.0.105',
-                    prefixIcon: Icon(Icons.lan_rounded),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: _buildUserField()),
+                      const SizedBox(width: 10),
+                      Expanded(child: _buildPassField()),
+                    ],
                   ),
-                  keyboardType: TextInputType.url,
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Enter IP address' : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _userController,
-                  decoration: const InputDecoration(
-                    labelText: 'Tapo Camera Account Username',
-                    prefixIcon: Icon(Icons.person_rounded),
-                  ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Enter Camera Account username'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _passController,
-                  obscureText: _obscurePassword,
-                  decoration: InputDecoration(
-                    labelText: 'Tapo Camera Account Password',
-                    prefixIcon: const Icon(Icons.lock_rounded),
-                    suffixIcon: IconButton(
-                      onPressed: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_rounded
-                            : Icons.visibility_off_rounded,
-                      ),
-                    ),
-                  ),
-                  validator: (v) => (v == null || v.isEmpty)
-                      ? 'Enter Camera Account password'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _rtspPortController,
-                        decoration: const InputDecoration(
-                          labelText: 'RTSP Port',
-                          hintText: '554',
-                        ),
-                        keyboardType: TextInputType.number,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextFormField(
-                        controller: _onvifPortController,
-                        decoration: const InputDecoration(
-                          labelText: 'ONVIF Port',
-                          hintText: '2020',
-                        ),
-                        keyboardType: TextInputType.number,
-                      ),
-                    ),
-                  ],
-                ),
+                ] else ...[
+                  _buildNameField(),
+                  const SizedBox(height: 10),
+                  _buildIpField(),
+                  const SizedBox(height: 10),
+                  _buildUserField(),
+                  const SizedBox(height: 10),
+                  _buildPassField(),
+                ],
+                const SizedBox(height: 10),
+                _buildPortsRow(),
                 if (_testMessage != null) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Container(
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: (_testSuccess ? Colors.green : Colors.redAccent)
                           .withValues(alpha: 0.16),
@@ -300,6 +395,7 @@ class _CameraFormDialogState extends State<CameraFormDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
+          focusNode: _saveFocus,
           onPressed: _save,
           child: Text(isEdit ? 'Save Changes' : 'Add Camera'),
         ),
