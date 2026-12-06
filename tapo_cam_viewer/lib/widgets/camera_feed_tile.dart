@@ -60,7 +60,7 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
     _muted = widget.camera.muted;
     _player = Player(
       configuration: const PlayerConfiguration(
-        bufferSize: 8 * 1024 * 1024,
+        bufferSize: 1 * 1024 * 1024,
         logLevel: MPVLogLevel.error,
       ),
     );
@@ -196,12 +196,21 @@ class _CameraFeedTileState extends State<CameraFeedTile> {
     try {
       final platform = _player.platform;
       if (platform is NativePlayer) {
-        await _trySetProperty(platform, 'demuxer-lavf-o', 'rtsp_transport=tcp');
+        await _trySetProperty(platform, 'profile', 'low-latency');
+        await _trySetProperty(platform, 'cache', 'no');
+        await _trySetProperty(platform, 'cache-secs', '0');
+        await _trySetProperty(platform, 'demuxer-readahead-secs', '0');
+        await _trySetProperty(platform, 'demuxer-lavf-probesize', '32768');
+        await _trySetProperty(platform, 'demuxer-lavf-analyzeduration', '0.2');
+        await _trySetProperty(
+          platform,
+          'demuxer-lavf-o',
+          'rtsp_transport=tcp,fflags=nobuffer',
+        );
+        await _trySetProperty(platform, 'video-latency-hacks', 'yes');
+        await _trySetProperty(platform, 'framedrop', 'decoder+vo');
         await _trySetProperty(platform, 'hwdec', 'auto-safe');
         await _trySetProperty(platform, 'network-timeout', '15');
-        await _trySetProperty(platform, 'cache', 'yes');
-        await _trySetProperty(platform, 'cache-secs', '1');
-        await _trySetProperty(platform, 'demuxer-readahead-secs', '0.5');
       }
 
       await _player.setVolume(_muted ? 0.0 : 100.0);
